@@ -45,11 +45,7 @@ podman build -t techcorp-web ./web
 
 # Levantar con las IPs del servidor para que el dashboard funcione desde otras máquinas
 # Reemplazar IP_DEL_SERVIDOR con tu IP real en la red WiFi (ver paso 2)
-podman run -d --name webserver -p 8080:80 \
-  -e IP_DB=IP_DEL_SERVIDOR \
-  -e IP_MONITOR=IP_DEL_SERVIDOR \
-  -e IP_POD=IP_DEL_SERVIDOR \
-  techcorp-web
+podman run -d --name webserver -p 8080:80 -e IP_DB=IP_DEL_SERVIDOR -e IP_MONITOR=IP_DEL_SERVIDOR -e IP_POD=IP_DEL_SERVIDOR techcorp-web
 
 # Base de datos
 podman run -d --name database -e POSTGRES_PASSWORD=pass -v dbdata:/var/lib/postgresql -p 5432:5432 postgres:16
