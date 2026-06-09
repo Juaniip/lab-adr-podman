@@ -57,11 +57,14 @@
   // Valores por defecto: localhost (para correr todo en una sola máquina).
   // Para configurar en el aula, pasarlas al levantar el contenedor:
   //   -e IP_DB=192.168.1.X -e IP_MONITOR=192.168.1.X -e IP_POD=192.168.1.X
+  const API_URL = "http://__IP_API__:3000";
+
   const SERVICIOS = [
-    { id: "web",     nombre: "Web Server",     num: "01", color: "#2496ED", ip: "localhost",    puerto: 8080, path: "/", tipo: "http" },
-    { id: "db",      nombre: "Base de datos",  num: "02", color: "#F59E0B", ip: "__IP_DB__",    puerto: 5432, path: null, tipo: "tcp"  },
-    { id: "monitor", nombre: "Monitor",         num: "03", color: "#0D9488", ip: "__IP_MONITOR__", puerto: 9000, path: "/", tipo: "http" },
-    { id: "pod",     nombre: "Pod Nginx+Redis", num: "04", color: "#A855F7", ip: "__IP_POD__",   puerto: 8081, path: "/", tipo: "http" },
+    { id: "web",     nombre: "Web Server",     num: "01", color: "#2496ED", ip: "localhost",       puerto: 8080, path: "/",       tipo: "self" },
+    { id: "db",      nombre: "Base de datos",  num: "02", color: "#F59E0B", ip: "__IP_DB__",       puerto: 5432, path: null,      tipo: "tcp"  },
+    { id: "api",     nombre: "API Backend",    num: "05", color: "#10B981", ip: "__IP_API__",      puerto: 3000, path: "/health", tipo: "http" },
+    { id: "monitor", nombre: "Monitor",         num: "03", color: "#0D9488", ip: "__IP_MONITOR__",  puerto: 9000, path: "/",       tipo: "http" },
+    { id: "pod",     nombre: "Pod Nginx+Redis", num: "04", color: "#A855F7", ip: "__IP_POD__",      puerto: 8081, path: "/",       tipo: "http" },
   ];
 
   function renderCards() {
@@ -75,7 +78,7 @@
             <div class="card-ip">${s.ip}:${s.puerto}</div>
           </div>
         </div>
-        ${s.tipo === "http"
+        ${s.tipo === "http" || s.tipo === "self"
           ? `<a class="link" href="http://${s.ip}:${s.puerto}${s.path}" target="_blank">→ Abrir servicio</a>`
           : '<span class="card-ip">PostgreSQL — acceso por cliente DB</span>'}
         <div class="status">
@@ -89,6 +92,11 @@
   async function checkServicio(s) {
     const dot = document.getElementById(`dot-${s.id}`);
     const txt = document.getElementById(`txt-${s.id}`);
+    if (s.tipo === "self") {
+      dot.className = "dot ok";
+      txt.textContent = "En línea ✓ (este servidor)";
+      return;
+    }
     if (s.tipo === "tcp") {
       dot.className = "dot ok";
       txt.textContent = "Contenedor activo (TCP)";
@@ -107,14 +115,29 @@
   function checkAll() { SERVICIOS.forEach(checkServicio); }
 
   const logs = [];
-  function registrar() {
+  async function registrar() {
     const nombre = document.getElementById("nombre").value.trim();
     if (!nombre) return;
     const ts = new Date().toLocaleTimeString();
-    const ipDB = SERVICIOS.find(s => s.id === "db").ip;
     const entry = document.createElement("div");
-    entry.className = "log-entry ok";
-    entry.textContent = `[${ts}] ✓ ${nombre} registrado → ${ipDB}:5432`;
+    try {
+      const res = await fetch(`${API_URL}/empleados`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nombre })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        entry.className = "log-entry ok";
+        entry.textContent = `[${ts}] ✓ ${data.nombre} registrado (id: ${data.id})`;
+      } else {
+        entry.className = "log-entry fail";
+        entry.textContent = `[${ts}] ✗ Error: ${data.error}`;
+      }
+    } catch (err) {
+      entry.className = "log-entry fail";
+      entry.textContent = `[${ts}] ✗ API no disponible`;
+    }
     const log = document.getElementById("log");
     log.innerHTML = "";
     logs.unshift(entry);
@@ -122,11 +145,32 @@
     document.getElementById("nombre").value = "";
   }
 
+  async function cargarEmpleados() {
+    try {
+      const res = await fetch(`${API_URL}/empleados`);
+      const data = await res.json();
+      const log = document.getElementById("log");
+      log.innerHTML = "";
+      if (data.length === 0) {
+        log.innerHTML = '<div class="log-entry">Sin registros todavía...</div>';
+        return;
+      }
+      data.forEach(e => {
+        const entry = document.createElement("div");
+        entry.className = "log-entry ok";
+        entry.textContent = `[${new Date(e.fecha).toLocaleTimeString()}] ${e.nombre} (id: ${e.id})`;
+        log.appendChild(entry);
+      });
+    } catch {}
+  }
+
   document.getElementById("nombre").addEventListener("keydown", e => { if (e.key === "Enter") registrar(); });
 
   renderCards();
   checkAll();
+  cargarEmpleados();
   setInterval(checkAll, 10000);
+  setInterval(cargarEmpleados, 5000);
 </script>
 </body>
 </html>

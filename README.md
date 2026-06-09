@@ -19,7 +19,7 @@ Repositorio de la actividad práctica. La infraestructura corre en una sola máq
 
 ---
 
-## 🖥️ Arquitectura de la clase
+## 🖥️ Arquitectura de servicios
 
 ```
 Máquina del docente (servidor central)
@@ -35,7 +35,7 @@ Los alumnos **no instalan nada** — solo necesitan el browser y estar en la mis
 
 ---
 
-## ⚙️ Setup del servidor (docente)
+## ⚙️ Setup del servidor
 
 ### 1. Levantar todos los servicios
 
@@ -45,7 +45,11 @@ podman build -t techcorp-web ./web
 
 # Levantar con las IPs del servidor para que el dashboard funcione desde otras máquinas
 # Reemplazar IP_DEL_SERVIDOR con tu IP real en la red WiFi (ver paso 2)
-podman run -d --name webserver -p 8080:80 -e IP_DB=IP_DEL_SERVIDOR -e IP_MONITOR=IP_DEL_SERVIDOR -e IP_POD=IP_DEL_SERVIDOR techcorp-web
+podman run -d --name webserver -p 8080:80 -e IP_DB=TU-IP -e IP_MONITOR=TU-IP -e IP_POD=TU-IP -e IP_API=TU-IP techcorp-web
+
+# API
+podman build -t techcorp-api ./api
+podman run -d --name api -p 3000:3000 -e DB_HOST=192.168.1.38 -e DB_PASS=pass techcorp-api
 
 # Base de datos
 podman run -d --name database -e POSTGRES_PASSWORD=pass -v dbdata:/var/lib/postgresql -p 5432:5432 postgres:16
@@ -81,6 +85,7 @@ netsh interface portproxy add v4tov4 listenport=8081 listenaddress=0.0.0.0 conne
 netsh interface portproxy add v4tov4 listenport=9000 listenaddress=0.0.0.0 connectport=9000 connectaddress=172.30.99.XXX
 netsh interface portproxy add v4tov4 listenport=5432 listenaddress=0.0.0.0 connectport=5432 connectaddress=172.30.99.XXX
 netsh advfirewall firewall add rule name="Podman labs" protocol=TCP dir=in localport=8080-9000 action=allow
+netsh interface portproxy add v4tov4 listenport=3000 listenaddress=0.0.0.0 connectport=3000 connectaddress=172.30.99.XX
 ```
 
 **Paso C — verificar:**
@@ -102,103 +107,12 @@ http://IP_DOCENTE:8080
 
 Si responde, la infraestructura está lista.
 
-### 4. Escribir en el pizarrón
-
-```
-Dashboard:   http://IP_DOCENTE:8080
-Monitor:     http://IP_DOCENTE:9000
-Pod:         http://IP_DOCENTE:8081
-```
-
 ### 5. Limpiar al terminar (solo Windows)
 
 ```powershell
 netsh interface portproxy reset
 netsh advfirewall firewall delete rule name="Podman labs"
 ```
-
----
-
-## 👥 Roles de cada grupo
-
-La infraestructura ya está desplegada. Cada grupo es el equipo responsable de su servicio.
-
----
-
-### Grupo 01 — Web Team (Dashboard)
-
-**Acceso:** `http://IP_DOCENTE:8080`
-
-Su trabajo:
-- Ver el estado de todos los servicios en el dashboard.
-- Registrar empleados en el formulario y observar el log.
-- Explicar al aula qué muestra cada card y cómo funciona el chequeo automático.
-
-**Preguntas guía:** ¿Qué pasa si un servicio cae? ¿Cada cuánto se actualiza el dashboard?
-
----
-
-### Grupo 02 — DB Team (PostgreSQL)
-
-**Acceso:** solo por terminal desde la máquina del docente.
-
-```bash
-# Conectarse a la DB
-podman exec -it database psql -U postgres
-
-# Comandos útiles dentro de psql
-\l                        -- listar bases de datos
-\c postgres               -- conectarse a la DB
-CREATE TABLE empleados (id SERIAL PRIMARY KEY, nombre TEXT, fecha TIMESTAMP DEFAULT NOW());
-INSERT INTO empleados (nombre) VALUES ('Juan'), ('Ana'), ('Carlos');
-SELECT * FROM empleados;
-\q                        -- salir
-```
-
-Su trabajo:
-- Crear la tabla `empleados` y cargar datos.
-- Mostrar al aula que los datos persisten aunque el contenedor se reinicie (gracias al volumen).
-- Demostrar: `podman stop database && podman start database` → los datos siguen.
-
-**Preguntas guía:** ¿Qué es un volumen? ¿Qué pasaría sin él?
-
----
-
-### Grupo 03 — Ops Team (Portainer)
-
-**Acceso:** `http://IP_DOCENTE:9000`
-
-Al entrar por primera vez: crear usuario admin → Get Started → local.
-
-Su trabajo:
-- Mostrar todos los contenedores corriendo en la vista de Portainer.
-- Detener y reiniciar un contenedor desde la interfaz gráfica.
-- Mostrar los logs de un contenedor desde Portainer.
-- Comparar con `podman ps` en la terminal — misma info, distinta interfaz.
-
-**Preguntas guía:** ¿Qué ventaja tiene una interfaz gráfica para ops? ¿Qué información extra da Portainer?
-
----
-
-### Grupo 04 — Infra Team (Pod)
-
-**Acceso:** `http://IP_DOCENTE:8081`
-
-```bash
-# Ver el pod y sus contenedores
-podman pod ps
-podman ps --pod
-
-# Ver que nginx y redis comparten red
-podman exec web curl localhost:6379  # nginx habla con redis internamente
-```
-
-Su trabajo:
-- Explicar qué es un Pod y por qué los dos contenedores comparten red.
-- Mostrar que Redis no está expuesto al exterior (solo el puerto 8081 del nginx).
-- Conectar el concepto con Kubernetes: "esto es exactamente cómo K8s organiza los servicios".
-
-**Preguntas guía:** ¿Por qué conviene que nginx y redis estén en el mismo Pod? ¿Qué sería un Pod en producción?
 
 ---
 
@@ -226,13 +140,11 @@ podman volume rm dbdata
 
 | Grupo | Servicio | Puerto | Acceso |
 |-------|----------|--------|--------|
-| 01 | Dashboard (TechCorp S.A.) | 8080 | `http://IP_DOCENTE:8080` |
+| 01 | Dashboard (TechCorp S.A.) | 8080 | `http://IP:8080` |
 | 02 | PostgreSQL | 5432 | Terminal del docente |
-| 03 | Portainer | 9000 | `http://IP_DOCENTE:9000` |
-| 04 | Pod Nginx + Redis | 8081 | `http://IP_DOCENTE:8081` |
-
----
-
+| 03 | Portainer | 9000 | `http://IP:9000` |
+| 04 | Pod Nginx + Redis | 8081 | `http://IP:8081` |
+| 04 | API | 3000 | `http://IP:3000` |
 
 ---
 
