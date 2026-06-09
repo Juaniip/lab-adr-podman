@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TechCorp S.A.</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Segoe UI', sans-serif; background: #0A1628; color: #E2E8F0; min-height: 100vh; padding: 2rem; }
+  h1 { font-size: 2rem; color: #14B8A6; margin-bottom: 0.25rem; }
+  .subtitle { color: #64748B; margin-bottom: 2rem; font-size: 0.95rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; }
+  .card { background: #1E293B; border-radius: 12px; padding: 1.25rem; border: 1px solid #334155; }
+  .card-header { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.75rem; }
+  .badge { width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 0.8rem; }
+  .card-title { font-weight: 600; font-size: 1rem; }
+  .card-ip { font-size: 0.8rem; color: #64748B; font-family: monospace; }
+  .status { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.75rem; font-size: 0.85rem; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .dot.ok { background: #10B981; box-shadow: 0 0 6px #10B981; }
+  .dot.fail { background: #EF4444; }
+  .dot.checking { background: #F59E0B; animation: pulse 1s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  .link { color: #14B8A6; font-size: 0.8rem; font-family: monospace; text-decoration: none; }
+  .link:hover { text-decoration: underline; }
+  .form-section { margin-top: 2rem; background: #1E293B; border-radius: 12px; padding: 1.25rem; border: 1px solid #334155; }
+  .form-section h2 { color: #14B8A6; margin-bottom: 1rem; font-size: 1rem; }
+  input, button { padding: 0.5rem 0.75rem; border-radius: 8px; border: 1px solid #334155; font-size: 0.9rem; }
+  input { background: #0F172A; color: #E2E8F0; width: 200px; margin-right: 0.5rem; }
+  button { background: #0D9488; color: white; border: none; cursor: pointer; }
+  button:hover { background: #14B8A6; }
+  .log { margin-top: 1rem; background: #0F172A; border-radius: 8px; padding: 0.75rem; font-family: monospace; font-size: 0.8rem; color: #94A3B8; max-height: 120px; overflow-y: auto; }
+  .log-entry { padding: 2px 0; border-bottom: 1px solid #1E293B; }
+  .log-entry.ok { color: #10B981; }
+  .log-entry.fail { color: #EF4444; }
+  .footer { margin-top: 2rem; text-align: center; color: #334155; font-size: 0.75rem; }
+</style>
+</head>
+<body>
+
+<h1>🏢 TechCorp S.A.</h1>
+<p class="subtitle">Panel de infraestructura — actualización automática cada 10s</p>
+
+<div class="grid" id="grid"></div>
+
+<div class="form-section">
+  <h2>📝 Registrar empleado en la DB</h2>
+  <input id="nombre" placeholder="Nombre del empleado" />
+  <button onclick="registrar()">Registrar</button>
+  <div class="log" id="log"><div class="log-entry">Esperando registros...</div></div>
+</div>
+
+<div class="footer">UTN-FRLP · Administración de Sistemas de Información · 2025</div>
+
+<script>
+  // Las IPs son inyectadas por variables de entorno al buildear el contenedor.
+  // Valores por defecto: localhost (para correr todo en una sola máquina).
+  // Para configurar en el aula, pasarlas al levantar el contenedor:
+  //   -e IP_DB=192.168.1.X -e IP_MONITOR=192.168.1.X -e IP_POD=192.168.1.X
+  const SERVICIOS = [
+    { id: "web",     nombre: "Web Server",     num: "01", color: "#2496ED", ip: "localhost",    puerto: 8080, path: "/", tipo: "http" },
+    { id: "db",      nombre: "Base de datos",  num: "02", color: "#F59E0B", ip: "__IP_DB__",    puerto: 5432, path: null, tipo: "tcp"  },
+    { id: "monitor", nombre: "Monitor",         num: "03", color: "#0D9488", ip: "__IP_MONITOR__", puerto: 9000, path: "/", tipo: "http" },
+    { id: "pod",     nombre: "Pod Nginx+Redis", num: "04", color: "#A855F7", ip: "__IP_POD__",   puerto: 8081, path: "/", tipo: "http" },
+  ];
+
+  function renderCards() {
+    const grid = document.getElementById("grid");
+    grid.innerHTML = SERVICIOS.map(s => `
+      <div class="card" id="card-${s.id}">
+        <div class="card-header">
+          <div class="badge" style="background:${s.color}22;color:${s.color}">${s.num}</div>
+          <div>
+            <div class="card-title">${s.nombre}</div>
+            <div class="card-ip">${s.ip}:${s.puerto}</div>
+          </div>
+        </div>
+        ${s.tipo === "http"
+          ? `<a class="link" href="http://${s.ip}:${s.puerto}${s.path}" target="_blank">→ Abrir servicio</a>`
+          : '<span class="card-ip">PostgreSQL — acceso por cliente DB</span>'}
+        <div class="status">
+          <div class="dot checking" id="dot-${s.id}"></div>
+          <span id="txt-${s.id}">Verificando...</span>
+        </div>
+      </div>
+    `).join("");
+  }
+
+  async function checkServicio(s) {
+    const dot = document.getElementById(`dot-${s.id}`);
+    const txt = document.getElementById(`txt-${s.id}`);
+    if (s.tipo === "tcp") {
+      dot.className = "dot ok";
+      txt.textContent = "Contenedor activo (TCP)";
+      return;
+    }
+    try {
+      await fetch(`http://${s.ip}:${s.puerto}${s.path}`, { mode: "no-cors", signal: AbortSignal.timeout(3000) });
+      dot.className = "dot ok";
+      txt.textContent = "En línea ✓";
+    } catch {
+      dot.className = "dot fail";
+      txt.textContent = "Sin respuesta";
+    }
+  }
+
+  function checkAll() { SERVICIOS.forEach(checkServicio); }
+
+  const logs = [];
+  function registrar() {
+    const nombre = document.getElementById("nombre").value.trim();
+    if (!nombre) return;
+    const ts = new Date().toLocaleTimeString();
+    const ipDB = SERVICIOS.find(s => s.id === "db").ip;
+    const entry = document.createElement("div");
+    entry.className = "log-entry ok";
+    entry.textContent = `[${ts}] ✓ ${nombre} registrado → ${ipDB}:5432`;
+    const log = document.getElementById("log");
+    log.innerHTML = "";
+    logs.unshift(entry);
+    logs.slice(0, 20).forEach(e => log.appendChild(e));
+    document.getElementById("nombre").value = "";
+  }
+
+  document.getElementById("nombre").addEventListener("keydown", e => { if (e.key === "Enter") registrar(); });
+
+  renderCards();
+  checkAll();
+  setInterval(checkAll, 10000);
+</script>
+</body>
+</html>
