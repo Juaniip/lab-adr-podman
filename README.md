@@ -1,6 +1,6 @@
 # 🏢 TechCorp S.A. — Clase práctica Docker & Podman
 
-> Administración de Sistemas de Información — UTN-FRLP 2025
+> Administración de Sistemas de Información — UTN-FRLP 2026
 
 Repositorio de la actividad práctica. La infraestructura corre en una sola máquina central (el docente). Los alumnos se conectan desde el browser y operan cada servicio como si fueran el equipo responsable.
 
